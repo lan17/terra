@@ -48,7 +48,7 @@ function starfield() {
 starfield();
 
 const cameraHome = { lat: 16, lon: -29, tilt: 0, yaw: 0, zoom: 1 };
-const view = { ...cameraHome, relief: 16, level: -4000, floor: false, wireframe: false };
+const view = { ...cameraHome, autoTilt: true, relief: 16, level: -4000, floor: false, wireframe: false };
 const canvas = $('earth');
 const terrain = new Terrain(invalidate);
 let globe,
@@ -57,6 +57,15 @@ let globe,
   refinement,
   ready = false;
 let kmPerPixel = 18;
+let actualTilt = 0;
+
+// The same camera distance gives the same angle on phones and desktops.
+// Ease across eleven doublings, from overhead at 4096 km to 60° at 2 km.
+function tiltForRange(km) {
+  const t = clamp(Math.log2(4096 / km) / 11, 0, 1);
+  return 60 * t * t * (3 - 2 * t);
+}
+
 const markSlider = (el) =>
   el.style.setProperty('--p', (100 * (el.value - el.min)) / (el.max - el.min) + '%');
 
@@ -91,7 +100,12 @@ function render() {
   $('light').className = loading || failed ? 'busy' : '';
   showImagerySource();
   $('factor').textContent = scale.toFixed(1).replace(/\.0$/, '') + '×';
-  $('angle').textContent = Math.round(status.tilt) + '°';
+  // A nearby ridge can limit the camera. Reflect the angle actually in use.
+  actualTilt = status.tilt;
+  $('tilt').value = Math.round(actualTilt);
+  markSlider($('tilt'));
+  $('angle').textContent = $('tilt').value + '°';
+  $('autoTilt').setAttribute('aria-pressed', view.autoTilt);
   $('needle').style.transform = 'rotate(' + view.yaw + 'deg)';
   $('coords').textContent = coords(view.lat, view.lon, view.zoom > 100 ? 4 : 2);
   const width = kmPerPixel * 110;
@@ -112,9 +126,7 @@ function changed(delay = 75) {
   view.lat = clamp(view.lat, -89.999, 89.999);
   view.lon = wrap(view.lon);
   view.zoom = clamp(view.zoom, 0.72, globe.overview / 1.6);
-  view.tilt = clamp(view.tilt, 0, 75);
-  $('tilt').value = view.tilt;
-  markSlider($('tilt'));
+  view.tilt = view.autoTilt ? tiltForRange(globe.overview / view.zoom) : clamp(view.tilt, 0, 75);
   $('guide').style.opacity = '0';
   $('probe').hidden = true;
   invalidate();
@@ -147,24 +159,30 @@ function setSea(value) {
   invalidate();
 }
 
-function travel(lat, lon, zoom, tilt = 0) {
-  Object.assign(view, { lat, lon, zoom, tilt, yaw: 0 });
+function manualTilt(angle) {
+  view.autoTilt = false;
+  view.tilt = angle;
+  changed();
+}
+
+function travel(lat, lon, zoom) {
+  Object.assign(view, { lat, lon, zoom, yaw: 0 });
   $('dock').classList.remove('expanded');
   $('expand').setAttribute('aria-expanded', 'false');
   $('expand').setAttribute('aria-label', 'More controls');
   changed(0);
 }
 const places = [
-  ['North Atlantic', 'Mid-ocean ridge', 27, -36, 1.8, 0],
-  ['Drake Passage', 'Antarctic land bridge', -58, -60, 6, 10],
-  ['Bering Strait', 'Alaska and Siberia', 65, -169, 11, 14],
-  ['Sunda Shelf', 'Southeast Asia', -3, 118, 5, 14],
-  ['Mariana Trench', 'Challenger Deep', 11.36, 142.2, 74, 42],
-  ['Hawaii', 'Volcanic islands', 19.6, -155.55, 97, 43],
-  ['Mount Everest', 'Himalayas', 27.9881, 86.925, 900, 46],
-  ['Grand Canyon', 'Colorado River', 36.105, -112.11, 700, 49],
-  ['Swiss Alps', 'Matterhorn', 45.976, 7.658, 820, 50],
-  ['Bay Area', 'San Francisco', 37.8, -122.39, 240, 35],
+  ['North Atlantic', 'Mid-ocean ridge', 27, -36, 1.8],
+  ['Drake Passage', 'Antarctic land bridge', -58, -60, 6],
+  ['Bering Strait', 'Alaska and Siberia', 65, -169, 11],
+  ['Sunda Shelf', 'Southeast Asia', -3, 118, 5],
+  ['Mariana Trench', 'Challenger Deep', 11.36, 142.2, 74],
+  ['Hawaii', 'Volcanic islands', 19.6, -155.55, 97],
+  ['Mount Everest', 'Himalayas', 27.9881, 86.925, 900],
+  ['Grand Canyon', 'Colorado River', 36.105, -112.11, 700],
+  ['Swiss Alps', 'Matterhorn', 45.976, 7.658, 820],
+  ['Bay Area', 'San Francisco', 37.8, -122.39, 240],
 ];
 function bindings() {
   $('sea').oninput = (e) => setSea(e.target.value);
@@ -196,8 +214,10 @@ function bindings() {
   }
   $('credits').innerHTML = $('eoxCredit').innerHTML;
   $('satellite').onchange = $('online').onchange = updateStreams;
-  $('tilt').oninput = (e) => {
-    view.tilt = Number(e.target.value);
+  $('tilt').oninput = (e) => manualTilt(Number(e.target.value));
+  $('autoTilt').onclick = () => {
+    view.autoTilt = !view.autoTilt;
+    view.tilt = actualTilt;
     changed();
   };
   $('expand').onclick = () => {
@@ -205,7 +225,10 @@ function bindings() {
     $('expand').setAttribute('aria-expanded', open);
     $('expand').setAttribute('aria-label', open ? 'Fewer controls' : 'More controls');
   };
-  $('home').onclick = () => travel(cameraHome.lat, cameraHome.lon, 1);
+  $('home').onclick = () => {
+    view.tilt = cameraHome.tilt;
+    travel(cameraHome.lat, cameraHome.lon, cameraHome.zoom);
+  };
   $('north').onclick = () => {
     view.yaw = 0;
     changed();
@@ -222,7 +245,7 @@ function bindings() {
         dialog.close();
     };
   }
-  for (const [label, hint, lat, lon, z, t] of places) {
+  for (const [label, hint, lat, lon, z] of places) {
     const b = document.createElement('button');
     b.append(label);
     const info = document.createElement('small');
@@ -230,7 +253,7 @@ function bindings() {
     b.append(info);
     b.onclick = () => {
       $('explore').close();
-      travel(lat, lon, z, t);
+      travel(lat, lon, z);
     };
     $('destinations').append(b);
   }
@@ -244,7 +267,7 @@ function pan(dx, dy) {
   const yaw = view.yaw * RAD;
   const c = Math.cos(yaw),
     s = Math.sin(yaw),
-    t = Math.max(0.4, Math.cos(view.tilt * RAD));
+    t = Math.max(0.4, Math.cos(actualTilt * RAD));
   const degrees = globe.overview / view.zoom / globe.focal / R / RAD;
   view.lon -= (degrees * (c * dx + (s * dy) / t)) / Math.max(0.035, Math.cos(view.lat * RAD));
   view.lat += degrees * ((c * dy) / t - s * dx);
@@ -279,11 +302,48 @@ function showPoint(x, y) {
 function gestures() {
   const pointers = new Map();
   let moved = 0,
+    pair,
+    drag,
     hoverFrame;
+  const span = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  function startGesture() {
+    const [a, b] = pointers.values();
+    drag = null;
+    pair = pointers.size === 2 ? { a, b, span: span(a, b), tilt: actualTilt } : null;
+  }
+  function twoFingers() {
+    const [a, b] = pointers.values();
+    const distance = Math.max(1, span(a, b));
+    const dyA = a.clientY - pair.a.clientY;
+    const dyB = b.clientY - pair.b.clientY;
+    const dy = (dyA + dyB) / 2;
+    // Lock intent for this pair. A pinch often has a vertical component,
+    // and the two pointers report motion in separate events.
+    if (!pair.mode) {
+      // Compare a pair of updates so the first half of a parallel swipe
+      // cannot look like a change in finger spacing.
+      pair.waiting = !pair.waiting;
+      if (pair.waiting) return;
+      const dx = (a.clientX - pair.a.clientX + b.clientX - pair.b.clientX) / 2;
+      const spread = Math.abs(distance - pair.span);
+      const parallel = dyA * dyB > 0 && Math.min(Math.abs(dyA), Math.abs(dyB)) >= 8;
+      if (parallel && Math.abs(dy) > 1.3 * Math.abs(dx) && spread <= Math.max(6, pair.span * 0.06)) {
+        pair.mode = 'tilt';
+      } else if (spread > 5) pair.mode = 'zoom';
+      else return;
+    }
+    if (pair.mode === 'tilt') {
+      manualTilt(pair.tilt - dy * 0.36);
+    } else {
+      zoom(distance / Math.max(1, pair.span), (a.offsetX + b.offsetX) / 2, (a.offsetY + b.offsetY) / 2);
+      pair.span = distance;
+    }
+  }
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
+    startGesture();
     moved = pointers.size > 1 ? 10 : 0;
     $('probe').hidden = true;
   };
@@ -301,28 +361,28 @@ function gestures() {
       dy = e.clientY - prev.clientY;
     moved += Math.hypot(dx, dy);
     pointers.set(e.pointerId, e);
-    if (pointers.size === 2) {
-      const other = [...pointers.values()].find((p) => p !== e);
-      const span = (p) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
-      view.tilt -= dy * 0.18;
-      zoom(
-        span(e) / Math.max(1, span(prev)),
-        (e.offsetX + other.offsetX) / 2,
-        (e.offsetY + other.offsetY) / 2,
-      );
-      return;
-    }
+    if (pair) return twoFingers();
+    if (pointers.size > 1) return;
     if (e.shiftKey || e.buttons & 2) {
+      drag ??= { x: prev.clientX, y: prev.clientY, tilt: actualTilt };
       view.yaw += dx * 0.33;
-      view.tilt -= dy * 0.29;
-    } else pan(dx, dy);
+      const vertical = e.clientY - drag.y;
+      if (!view.autoTilt || Math.abs(vertical) > Math.max(4, Math.abs(e.clientX - drag.x) * 0.15))
+        return manualTilt(drag.tilt - vertical * 0.29);
+    } else {
+      drag = null;
+      pan(dx, dy);
+    }
     changed();
   };
   canvas.onpointerup = (e) => {
     pointers.delete(e.pointerId);
+    startGesture();
     if (moved < 4 && e.pointerType !== 'mouse') showPoint(e.offsetX, e.offsetY);
   };
-  canvas.onpointercancel = canvas.onlostpointercapture = (e) => pointers.delete(e.pointerId);
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    if (pointers.delete(e.pointerId)) startGesture();
+  };
   canvas.onpointerleave = (e) => {
     // Touch releases fire pointerleave immediately after showing the reading.
     if (e.pointerType !== 'mouse') return;

@@ -442,6 +442,34 @@ section {
 .settings input[type='range'] {
   margin: 4px 0 13px;
 }
+.tilt-control {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: 10px;
+}
+.tilt-control #tilt {
+  grid-area: 2 / 1 / 3 / -1;
+  margin: 1px 0 0;
+}
+#angle {
+  text-align: right;
+  min-width: 3ch;
+}
+#autoTilt {
+  border: 1px solid var(--edge);
+  height: 27px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 8px;
+  color: var(--muted);
+}
+#autoTilt[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: #82f0cf80;
+  background-color: #82f0cf18;
+}
 .switch {
   cursor: pointer;
   margin-top: 11px;
@@ -701,12 +729,13 @@ a {
     margin-top: 5px;
   }
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (max-width: 1000px) and (max-height: 530px) {
   :root {
     --gutter: 16px;
+    --dock-space: 256px;
   }
   #stage {
-    inset: 0 0 205px 0;
+    inset: 0 0 var(--dock-space) 0;
     --sidebar: 0px;
   }
   header {
@@ -755,8 +784,25 @@ a {
     max-height: calc(100dvh - 124px);
     overflow: auto;
   }
-  #dock:not(.expanded) section {
+  #dock:not(.expanded) .stats,
+  #dock:not(.expanded) .settings > :not(.tilt-control) {
     display: none;
+  }
+  #dock:not(.expanded) .settings {
+    margin-top: 12px;
+    padding-top: 9px;
+  }
+  .tilt-control {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .tilt-control #tilt {
+    grid-area: auto;
+    margin: 0;
+    min-width: 0;
+    height: 34px;
+  }
+  #autoTilt {
+    height: 32px;
   }
   #dock.expanded ~ .navigation {
     display: none;
@@ -800,7 +846,7 @@ a {
   }
   .navigation {
     right: 15px;
-    top: calc((100dvh - 205px) * 0.5);
+    top: calc((100dvh - var(--dock-space)) * 0.5);
     gap: 6px;
   }
   .navigation button,
@@ -826,16 +872,21 @@ a {
     display: none;
   }
 }
-@media (max-height: 530px) and (max-width: 820px) {
+@media (max-height: 530px) and (max-width: 1000px) {
   #stage {
     inset: 0;
-    --sidebar: 245px;
+    --sidebar: 300px;
   }
   #dock {
-    width: 240px;
-    left: 10px;
+    width: min(300px, calc(100% - 20px));
+    left: max(10px, env(safe-area-inset-left));
     transform: none;
+    padding: 10px 14px;
     max-height: calc(100dvh - 112px);
+  }
+  #dock:not(.expanded) .settings {
+    margin-top: 7px;
+    padding-top: 5px;
   }
   #meters {
     font-size: 28px;
