@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#080f17" />
+    <title>Terra · 3D relief atlas</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="atlas.css" />
+  </head>
+  <body>
+    <div id="sky"></div>
+    <main id="stage">
+      <canvas
+        id="earth"
+        tabindex="0"
+        aria-label="3D Earth. Drag to move, scroll to zoom, Shift-drag to tilt and turn. Use arrow keys to move, plus and minus to zoom."
+      ></canvas>
+      <div id="loading" role="status">Loading terrain…</div>
+      <div id="probe" hidden></div>
+    </main>
+    <header>
+      <div class="brand">
+        <img src="mark.svg" alt="" width="43" height="43" />Terra<span>Relief atlas</span>
+      </div>
+      <div class="actions">
+        <button id="places" aria-haspopup="dialog">
+          <i data-icon="pin"></i><span>Explore</span><i data-icon="down"></i>
+        </button>
+        <button id="help" class="round" title="About this atlas" aria-label="About this atlas">
+          <i data-icon="info"></i>
+        </button>
+      </div>
+    </header>
+    <aside id="dock" aria-label="Terrain controls">
+      <div class="dock-head">
+        <h1><i data-icon="waves"></i>Sea level</h1>
+        <button class="plain" id="today" title="Set sea level to zero">Today</button>
+        <button class="mobile" id="expand" aria-label="More controls" aria-expanded="false">
+          <i data-icon="up"></i>
+        </button>
+      </div>
+      <div class="readout">
+        <label class="level"
+          ><input
+            type="number"
+            id="meters"
+            value="-4000"
+            step="1"
+            min="-11000"
+            max="9000"
+            aria-label="Sea level in meters"
+          /><span>m</span></label
+        >
+        <div class="nudges">
+          <button id="less" aria-label="Lower by 100 meters" title="Lower by 100 m">
+            <i data-icon="minus"></i></button
+          ><button id="more" aria-label="Raise by 100 meters" title="Raise by 100 m">
+            <i data-icon="plus"></i>
+          </button>
+        </div>
+      </div>
+      <input
+        type="range"
+        id="sea"
+        min="-11000"
+        max="9000"
+        value="-4000"
+        step="1"
+        aria-label="Sea level"
+      />
+      <div class="scale"><span>−11 km</span><span class="zero">0</span><span>+9 km</span></div>
+      <div class="steps" aria-label="Sea level presets">
+        <button data-k="1">−1</button><button data-k="2">−2</button><button data-k="3">−3</button
+        ><button data-k="4">−4</button><button data-k="5">−5</button><span>km</span>
+      </div>
+      <section class="stats">
+        <div class="split">
+          <span>Water <b id="water">—</b></span
+          ><span><b id="land">—</b> Land</span>
+        </div>
+        <div class="bar">
+          <div id="wet"></div>
+          <div id="added"></div>
+        </div>
+        <div class="split sub">
+          <span id="change"><i class="chip"></i>Exposed seabed</span><strong id="area">—</strong>
+        </div>
+      </section>
+      <section class="settings">
+        <div class="split">
+          <label for="relief">Vertical scale</label><output id="factor" for="relief"></output>
+        </div>
+        <input id="relief" type="range" min="1" max="36" step="1" value="16" />
+        <div class="split">
+          <label for="tilt">Camera tilt</label><output id="angle" for="tilt">0°</output>
+        </div>
+        <input id="tilt" type="range" min="0" max="75" value="0" step="1" />
+        <label class="split switch"
+          >Wireframe<input type="checkbox" id="wireframe" role="switch" aria-keyshortcuts="W"
+        /></label>
+        <label class="split switch"
+          >Show seafloor relief<input type="checkbox" id="floor" role="switch"
+        /></label>
+        <label class="split switch"
+          >Stream fine terrain<input type="checkbox" id="online" role="switch" checked
+        /></label>
+      </section>
+    </aside>
+    <div class="navigation">
+      <button id="north" aria-label="Orient north up" title="North up">
+        <span id="needle"
+          ><b>N</b
+          ><svg width="16" height="22" viewBox="0 0 16 24">
+            <path d="M8 0 15 14 8 11 1 14Z" fill="#82f0cf" />
+            <path d="M8 23 1 14 8 11 15 14Z" fill="#778595" /></svg
+        ></span>
+      </button>
+      <div class="zoom">
+        <button id="in" aria-label="Zoom in" title="Zoom in (+)"><i data-icon="plus"></i></button
+        ><button id="out" aria-label="Zoom out" title="Zoom out (−)"><i data-icon="minus"></i></button>
+      </div>
+      <button id="home" aria-label="Reset camera" title="Reset camera (Home)">
+        <i data-icon="home"></i>
+      </button>
+    </div>
+    <div id="guide">
+      <span>Drag to rotate</span><b>·</b><span>Scroll to zoom</span><b>·</b
+      ><span>Shift + drag to tilt</span>
+    </div>
+    <footer>
+      <button id="source"><span id="light"></span><span id="data">Local terrain</span></button>
+      <span class="location" id="coords"></span>
+      <span id="scaleBar"></span>
+    </footer>
+    <dialog id="explore">
+      <div class="split">
+        <h2>Explore Earth</h2>
+        <button class="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <div id="destinations"></div>
+      <form id="goto">
+        <label
+          >Latitude<input
+            id="lat"
+            aria-label="Latitude"
+            type="number"
+            min="-90"
+            max="90"
+            step="any"
+            placeholder="27.9881"
+            required /></label
+        ><label
+          >Longitude<input
+            id="lon"
+            aria-label="Longitude"
+            type="number"
+            min="-180"
+            max="180"
+            step="any"
+            placeholder="86.9250"
+            required /></label
+        ><button>Go</button>
+      </form>
+    </dialog>
+    <dialog id="about">
+      <div class="split">
+        <h2>About Terra</h2>
+        <button class="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <h3>Move the camera</h3>
+      <p>
+        Drag or use the arrow keys to travel across the globe. Scroll, pinch or use + and − to zoom.
+        Double-click to center and zoom. Shift-drag or right-drag to change tilt and heading. On touch
+        screens, use two fingers to tilt. Home resets the view.
+      </p>
+      <h3>Read the terrain</h3>
+      <p>
+        Green and white show present land and ice. Gold shows newly exposed seabed. Blue shows water,
+        shaded by depth. Hover for an elevation reading or tap a point. Enable seafloor relief to see the
+        submerged terrain in 3D. Vertical exaggeration eases toward true scale as you get close to the
+        ground. Switch on Wireframe or press W to see the terrain as a simplified triangular mesh.
+        On phones, tap the chevron next to Today to reveal the switches.
+      </p>
+      <h3>What the model assumes</h3>
+      <p>
+        The slider shifts every ocean basin by the same amount, even when a basin becomes isolated.
+        Sea-level rise uses an elevation threshold, including low-lying land behind barriers. Inland lakes
+        and ice are held fixed. This is a terrain experiment, not a flood forecast or navigation chart.
+      </p>
+      <p>
+        Surface shares use the full 1 arc-minute grid weighted by latitude. Local refinements can change
+        visible details without changing these global estimates. The readout shows grid spacing at the
+        center of the view. A 4 m grid can interpolate a coarser survey. Actual accuracy and detail depend
+        on the source.
+      </p>
+      <h3>Data and credits</h3>
+      <p>
+        <a
+          href="https://www.ncei.noaa.gov/products/etopo-global-relief-model"
+          target="_blank"
+          rel="noopener"
+          >NOAA ETOPO 2022</a
+        >
+        ice surface, with
+        <a
+          href="https://www.naturalearthdata.com/downloads/10m-physical-vectors/"
+          target="_blank"
+          rel="noopener"
+          >Natural Earth</a
+        >
+        ocean, lakes and ice shelves. Overview data is bundled down to 1 arc-minute. With streaming on,
+        zoomed views request 15 arc-second elevations from NOAA and finer terrain from
+        <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener"
+          >Mapzen Terrain Tiles on AWS</a
+        >. Coverage varies. The requested tiles identify the area in view to the providers.
+      </p>
+      <p>
+        <a href="vendor/ATTRIBUTION.txt" target="_blank">Terrain attribution</a> ·
+        <a href="vendor/THREE-LICENSE.txt" target="_blank">Three.js</a> ·
+        <a href="vendor/GEOTIFF-LICENSE.txt" target="_blank">GeoTIFF.js</a>
+      </p>
+    </dialog>
+    <script type="module" src="app.js?v=3"></script>
+  </body>
+</html>
