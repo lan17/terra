@@ -2,6 +2,8 @@ import * as T from './vendor/three.module.min.js';
 
 export const R = 6371,
   RAD = Math.PI / 180;
+// Check the path to the camera target at the same density used for picking.
+const sightlineSteps = 32;
 const common = `
   uniform mat3 basis;
   uniform float sea, vertical, baseStep, distanceKm;
@@ -317,7 +319,8 @@ export class Globe {
       camera.position.set(r * sin(y) * sin(t), -r * cos(y) * sin(t), up + r * cos(t));
       if (!t) break;
       let blocked = false;
-      for (let f = 1 / 8; f <= 1; f += 1 / 8) {
+      for (let i = 1; i <= sightlineSteps; i++) {
+        const f = i / sightlineSteps;
         probe.lerpVectors(target, camera.position, f);
         if (probe.z > 9.1 * scale + margin) break;
         if (this.sampleAt(probe, level, floor, scale).clearance <= margin * f) {
@@ -388,8 +391,11 @@ export class Globe {
     // close ridge isn't skipped by a multi-kilometer step when picking.
     const focus = this.u.distanceKm.value;
     const split = lo < focus && focus < end;
-    for (let i = 1; i <= 64; i++) {
-      let hi = split && i <= 32 ? lo + (focus - lo) / (33 - i) : lo + (end - lo) / (65 - i);
+    for (let i = 0; i < 2 * sightlineSteps; i++) {
+      const toFocus = split && i < sightlineSteps;
+      const stop = toFocus ? focus : end;
+      const remaining = (toFocus ? sightlineSteps : 2 * sightlineSteps) - i;
+      let hi = lo + (stop - lo) / remaining;
       if (at(hi).clearance <= 1e-7) {
         for (let k = 0; k < 16; k++) {
           const m = (lo + hi) * 0.5;
