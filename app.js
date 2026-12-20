@@ -1,5 +1,5 @@
 import { Terrain } from './terrain.js?v=6';
-import { Globe, R, RAD } from './globe.js?v=7';
+import { Globe, R, RAD } from './globe.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));

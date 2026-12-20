@@ -4,6 +4,7 @@ export const R = 6371,
   RAD = Math.PI / 180;
 // Check the path to the camera target at the same density used for picking.
 const sightlineSteps = 32;
+const wrap = (value, period) => value - period * Math.round(value / period);
 const common = `
   uniform mat3 basis;
   uniform float sea, vertical, baseStep, distanceKm;
@@ -81,18 +82,21 @@ const vertexShader =
   `
   uniform float radialLog;
   uniform float wireScale;
+  uniform vec2 wireOffset;
   varying vec3 vDir,vNormal,vView;
   void main(){
     vGrid=uv*wireSegments;
     vec2 direction=position.xy;
     float slope=exp(position.z*radialLog)-1.;
     if(wireSegments>0.){
-      // Skew the plane into equilateral triangles, then spread the outer rows
-      // toward the horizon. Unlike the solid mesh, no spokes meet at the focus.
-      vec2 p=vec2(position.x-.5*position.y,.8660254*position.y);
+      // Shift before the skew and keep the central lattice evenly spaced.
+      // Only the outer rows need to stretch toward the horizon.
+      vec2 grid=position.xy+wireOffset;
+      vec2 p=vec2(grid.x-.5*grid.y,.8660254*grid.y);
       float r=length(p);
       direction=p/max(r,1e-6);
-      float edge=max(.001,1.-r*r);
+      float outer=max(0.,(r-.65)/.35);
+      float edge=max(.001,1.-outer*outer);
       slope=wireScale*r/(edge*edge);
     }
     float angle=min(1.86,slope*distanceKm/radius);
@@ -200,8 +204,13 @@ const fragmentShader =
       vec3 dx=dFdx(g),dy=dFdy(g);
       vec3 width=max(sqrt(dx*dx+dy*dy),vec3(1e-6));
       vec3 d=abs(fract(g+.5)-.5)/width;
-      vec3 lines=(1.-smoothstep(vec3(.04),vec3(1.05),d))*(1.-smoothstep(.28,.85,width));
+      // A quadratic B-spline spreads the stroke across subpixel shifts.
+      // Fade line families as their spacing approaches two raster pixels.
+      vec3 outer=max(1.5-d,0.), inner=max(.5-d,0.);
+      vec3 lines=.545*(outer*outer-3.*inner*inner)*(1.-smoothstep(.24,.5,width));
       float stroke=max(lines.x,max(lines.y,lines.z));
+      // Distant, stretched triangles sweep much faster than the foreground.
+      stroke*=1.-.8*smoothstep(1.8,3.8,length(vView)/distanceKm);
       vec3 ink=wet?vec3(.14,.68,1.):a.y>.68?vec3(1.,.72,.33):vec3(.44,1.,.78);
       rgb=mix(rgb*.23+vec3(.008,.02,.032),mix(ink,rgb,.24),stroke);
     }
@@ -267,11 +276,12 @@ export class Globe {
       pixelKm: { value: 1 },
       wireSegments: { value: 0 },
       wireScale: { value: 0 },
+      wireOffset: { value: new T.Vector2() },
     };
     const material = new T.ShaderMaterial({ uniforms: this.u, vertexShader, fragmentShader });
     const small = matchMedia('(pointer: coarse)').matches;
     this.solid = rings(small ? 768 : 1280, small ? 272 : 416);
-    const segments = small ? 88 : 144;
+    const segments = small ? 160 : 240;
     this.wire = new T.PlaneGeometry(2.4, 2.4, segments, segments);
     this.mesh = new T.Mesh(this.solid, material);
     this.mesh.frustumCulled = false;
@@ -290,8 +300,24 @@ export class Globe {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, Math.sqrt(3200000 / (w * h))));
     this.renderer.setSize(w, h, false);
     this.focal = (h * 0.5) / Math.tan(18 * RAD);
-    this.u.wireScale.value = (0.56 * Math.min(w - sidebar, h)) / this.focal;
+    this.u.wireScale.value = (1.6 * Math.min(w - sidebar, h)) / this.focal;
     this.overview = R * (Math.sqrt(1 + (this.focal / (Math.min(w - sidebar, h) * 0.385)) ** 2) - 1);
+  }
+  #alignWire(lon, lat, distance) {
+    const last = this.wireFocus;
+    this.wireFocus = { lon, lat };
+    if (!last) return;
+    const scale = (R * RAD) / (distance * this.u.wireScale.value);
+    const east = wrap(lon - last.lon, 360) * Math.cos((lat + last.lat) * RAD * 0.5) * scale;
+    const north = (lat - last.lat) * scale;
+    // Invert the equilateral skew and wrap by whole cells, so the same
+    // vertices follow the ground as the camera moves across the mesh.
+    const { width, widthSegments } = this.wire.parameters;
+    const pitch = width / widthSegments;
+    const offset = this.u.wireOffset.value;
+    const x = offset.x - east - north / Math.sqrt(3);
+    const y = offset.y - (2 * north) / Math.sqrt(3);
+    offset.set(wrap(x, pitch), wrap(y, pitch));
   }
   draw(view) {
     const { lon, lat, yaw, tilt, level, floor, relief } = view;
@@ -338,6 +364,7 @@ export class Globe {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.mesh.geometry = view.wireframe ? this.wire : this.solid;
+    if (view.wireframe) this.#alignWire(lon, lat, r);
     this.u.wireSegments.value = view.wireframe ? this.wire.parameters.widthSegments : 0;
     this.u.vertical.value = scale;
     this.u.sea.value = level;
