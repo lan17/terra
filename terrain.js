@@ -256,20 +256,27 @@ export class Terrain {
   }
   at(lon, lat) {
     const pos = uv(lon, lat);
-    let result = sample(this.layers[0].texture, ...pos);
+    const result = sample(this.layers[0].texture, ...pos);
     let spacing = this.uniforms.baseStep.value * 40075000;
     let source = 'ETOPO';
     for (let i = 1; i < this.layers.length; i++) {
       const layer = this.layers[i];
-      if (!layer.box.z) continue;
+      if (!layer.box.z || (i === 3 && Math.abs(lat) >= 85)) continue;
       const p = relative(i === 3 ? uv(lon, lat, true) : pos, layer.box);
-      if (Math.min(...p) < 0.006 || Math.max(...p) > 0.994) continue;
+      // Match edgeBlend in globe.js. A small elevation mismatch at a tile
+      // edge can put the camera underground at high vertical scales.
+      const rim = Math.min(p[0], p[1], 1 - p[0], 1 - p[1]);
+      if (rim <= 0.003) continue;
+      const t = clamp((rim - 0.003) / (0.065 - 0.003), 0, 1);
+      const weight = t * t * (3 - 2 * t);
       const point = sample(layer.texture, ...p, i === 3);
       if (i > 1 && result.kind > 0.32 && result.kind < 0.68) continue;
       if (i === 3 && !this.uniforms.coastal.value && point.elevation <= 0 && result.elevation < -1)
         continue;
       if (i > 1 && result.kind < 0.32 && result.elevation < 0 && point.elevation < 0) point.kind = 0;
-      result = point;
+      result.elevation += weight * (point.elevation - result.elevation);
+      if (weight <= 0.5) continue;
+      result.kind = point.kind;
       if (i === 3) {
         source = 'Mapzen' + (layer.survey ? ' / ' + layer.survey : '');
         spacing = (40075000 * Math.cos(lat * rad)) / (256 * 2 ** layer.level);

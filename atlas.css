@@ -435,28 +435,25 @@ section {
 .settings {
   font-size: 13px;
 }
-.settings output {
+.view-control output {
+  text-align: right;
   font-size: 12px;
   color: var(--accent);
 }
-.settings input[type='range'] {
-  margin: 4px 0 13px;
-}
-.tilt-control {
+.view-control {
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
   column-gap: 10px;
 }
-.tilt-control #tilt {
+.view-control input[type='range'] {
   grid-area: 2 / 1 / 3 / -1;
   margin: 1px 0 0;
 }
-#angle {
-  text-align: right;
-  min-width: 3ch;
+.view-control + .view-control {
+  margin-top: 9px;
 }
-#autoTilt {
+.view-control button {
   border: 1px solid var(--edge);
   height: 27px;
   padding: 0 10px;
@@ -465,7 +462,7 @@ section {
   border-radius: 8px;
   color: var(--muted);
 }
-#autoTilt[aria-pressed='true'] {
+.view-control button[aria-pressed='true'] {
   color: var(--accent);
   border-color: #82f0cf80;
   background-color: #82f0cf18;
@@ -722,8 +719,8 @@ a {
   #guide {
     bottom: 7%;
   }
-  .settings input[type='range'] {
-    margin: 2px 0 6px;
+  .view-control + .view-control {
+    margin-top: 5px;
   }
   .switch {
     margin-top: 5px;
@@ -779,29 +776,33 @@ a {
     max-width: 490px;
     left: 50%;
     transform: translateX(-50%);
-    padding: 14px 18px;
+    padding: 10px 16px;
     border-radius: 17px;
     max-height: calc(100dvh - 124px);
     overflow: auto;
   }
   #dock:not(.expanded) .stats,
-  #dock:not(.expanded) .settings > :not(.tilt-control) {
+  #dock:not(.expanded) .settings > :not(.view-control) {
     display: none;
   }
   #dock:not(.expanded) .settings {
-    margin-top: 12px;
-    padding-top: 9px;
+    margin-top: 8px;
+    padding-top: 6px;
   }
-  .tilt-control {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  .view-control {
+    grid-template-columns: 6.3em minmax(0, 1fr) 3em auto;
+    column-gap: 7px;
   }
-  .tilt-control #tilt {
+  .view-control + .view-control {
+    margin-top: 3px;
+  }
+  .view-control input[type='range'] {
     grid-area: auto;
     margin: 0;
     min-width: 0;
     height: 34px;
   }
-  #autoTilt {
+  .view-control button {
     height: 32px;
   }
   #dock.expanded ~ .navigation {
@@ -821,7 +822,7 @@ a {
     font-size: 32px;
   }
   .steps {
-    margin-top: 10px;
+    margin-top: 6px;
   }
   .steps button {
     height: 31px;
@@ -872,6 +873,16 @@ a {
     display: none;
   }
 }
+@media (max-width: 364px), (max-height: 530px) and (max-width: 1000px) {
+  .view-control {
+    grid-template-columns: 3.7em minmax(0, 1fr) 2.8em auto;
+    column-gap: 6px;
+  }
+  .view-control label {
+    font-size: 12px;
+    line-height: 1.15;
+  }
+}
 @media (max-height: 530px) and (max-width: 1000px) {
   #stage {
     inset: 0;
@@ -885,13 +896,25 @@ a {
     max-height: calc(100dvh - 112px);
   }
   #dock:not(.expanded) .settings {
-    margin-top: 7px;
-    padding-top: 5px;
+    margin-top: 5px;
+    padding-top: 4px;
   }
   #meters {
     font-size: 28px;
   }
   .navigation {
     top: 50%;
+  }
+}
+@media (max-height: 360px) and (max-width: 1000px) {
+  #dock {
+    padding-block: 6px;
+    max-height: calc(100dvh - 100px);
+  }
+  .scale {
+    display: none;
+  }
+  .steps {
+    margin-top: 2px;
   }
 }

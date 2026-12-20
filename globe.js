@@ -301,19 +301,31 @@ export class Globe {
       cb = Math.cos(b),
       sb = Math.sin(b);
     this.basis.set(-sa, -sb * ca, cb * ca, ca, -sb * sa, cb * sa, 0, cb, sb);
-    const scale = 1 + (relief - 1) * Math.min(1, r / 2600);
+    const scale = view.autoScale ? 1 + (relief - 1) * Math.min(1, r / 2600) : relief;
     const point = this.terrain.at(lon, lat);
     const up = surface(point, level, floor).altitude * 0.001 * scale;
     let t = tilt * RAD;
     const y = yaw * RAD;
     const { sin, cos } = Math;
     const camera = this.camera;
-    // Keep the eye above nearby peaks when tilting in a deep valley.
+    // With fixed exaggeration a ridge can rise hundreds of km above the target.
+    // Protect the sightline by reducing tilt, never the requested scale.
+    const margin = Math.min(0.2, 0.09 * r);
+    const target = new T.Vector3(0, 0, up);
+    const probe = new T.Vector3();
     for (;;) {
       camera.position.set(r * sin(y) * sin(t), -r * cos(y) * sin(t), up + r * cos(t));
-      if (!t || r > 70) break;
-      const eye = this.sampleAt(camera.position, level, floor, scale);
-      if (eye.clearance > Math.min(0.2, 0.09 * r)) break;
+      if (!t) break;
+      let blocked = false;
+      for (let f = 1 / 8; f <= 1; f += 1 / 8) {
+        probe.lerpVectors(target, camera.position, f);
+        if (probe.z > 9.1 * scale + margin) break;
+        if (this.sampleAt(probe, level, floor, scale).clearance <= margin * f) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) break;
       t = Math.max(0, t - 3 * RAD);
     }
     camera.up.set(-sin(y) * cos(t), cos(y) * cos(t), sin(t));
@@ -372,9 +384,13 @@ export class Globe {
     const end = root(R - 11.2 * vertical.value),
       p = new T.Vector3();
     const at = (t) => this.sampleAt(ray.at(t, p), sea.value, showFloor.value, vertical.value);
+    // Exaggeration stretches the shell. Keep samples near the camera so a
+    // close ridge isn't skipped by a multi-kilometer step when picking.
+    const focus = this.u.distanceKm.value;
+    const split = lo < focus && focus < end;
     for (let i = 1; i <= 64; i++) {
-      let hi = lo + (end - lo) / (65 - i);
-      if (at(hi).clearance <= 0) {
+      let hi = split && i <= 32 ? lo + (focus - lo) / (33 - i) : lo + (end - lo) / (65 - i);
+      if (at(hi).clearance <= 1e-7) {
         for (let k = 0; k < 16; k++) {
           const m = (lo + hi) * 0.5;
           if (at(m).clearance > 0) lo = m;

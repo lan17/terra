@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#080f17" />
     <title>Terra · 3D relief atlas</title>
     <link rel="icon" href="mark.svg" />
-    <link rel="stylesheet" href="atlas.css?v=5" />
+    <link rel="stylesheet" href="atlas.css?v=6" />
   </head>
   <body>
     <div id="sky"></div>
@@ -83,11 +83,13 @@
         </div>
       </section>
       <section class="settings">
-        <div class="split">
-          <label for="relief">Vertical scale</label><output id="factor" for="relief"></output>
+        <div class="view-control">
+          <label for="relief">Vertical scale</label>
+          <input id="relief" type="range" min="1" max="36" step="1" value="16" />
+          <output id="factor" for="relief">16×</output>
+          <button id="autoScale" aria-label="Auto vertical scale" aria-pressed="true">Auto</button>
         </div>
-        <input id="relief" type="range" min="1" max="36" step="1" value="16" />
-        <div class="tilt-control">
+        <div class="view-control">
           <label for="tilt">Camera tilt</label>
           <input id="tilt" type="range" min="0" max="75" value="0" step="1" />
           <output id="angle" for="tilt">0°</output>
@@ -188,9 +190,14 @@
       <p>
         Satellite (S) shows photos on present-day land. Switch it off for elevation colors. Gold shows newly
         exposed seabed. Blue shows water, shaded by depth. Hover for an elevation reading or tap a point.
-        Enable seafloor relief to see the submerged terrain in 3D. Vertical exaggeration eases toward true
-        scale as you get close to the ground. Switch on Wireframe or press W to see the terrain as a
-        simplified triangular mesh. On phones, tap the chevron next to Today to reveal the switches.
+        Enable seafloor relief to see the submerged terrain in 3D. Switch on Wireframe or press W to see the
+        terrain as a simplified triangular mesh. On phones, tap the chevron next to Today to reveal the
+        switches.
+      </p>
+      <p>
+        Vertical scale has its own Auto button. Auto eases exaggeration toward 1× as you zoom in. The slider
+        sets the maximum and the number shows the current scale. Move the slider or turn off Auto to hold
+        the selected scale at every zoom. Elevation readings stay in real meters.
       </p>
       <h3>Satellite and aerial imagery</h3>
       <p>
@@ -258,6 +265,6 @@
         <a href="vendor/GEOTIFF-LICENSE.txt" target="_blank">GeoTIFF.js</a>
       </p>
     </dialog>
-    <script type="module" src="app.js?v=5"></script>
+    <script type="module" src="app.js?v=6"></script>
   </body>
 </html>

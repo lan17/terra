@@ -1,5 +1,5 @@
-import { Terrain } from './terrain.js?v=4';
-import { Globe, R, RAD } from './globe.js?v=4';
+import { Terrain } from './terrain.js?v=6';
+import { Globe, R, RAD } from './globe.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -48,7 +48,15 @@ function starfield() {
 starfield();
 
 const cameraHome = { lat: 16, lon: -29, tilt: 0, yaw: 0, zoom: 1 };
-const view = { ...cameraHome, autoTilt: true, relief: 16, level: -4000, floor: false, wireframe: false };
+const view = {
+  ...cameraHome,
+  autoTilt: true,
+  autoScale: true,
+  relief: 16,
+  level: -4000,
+  floor: false,
+  wireframe: false,
+};
 const canvas = $('earth');
 const terrain = new Terrain(invalidate);
 let globe,
@@ -100,6 +108,14 @@ function render() {
   $('light').className = loading || failed ? 'busy' : '';
   showImagerySource();
   $('factor').textContent = scale.toFixed(1).replace(/\.0$/, '') + '×';
+  $('autoScale').setAttribute('aria-pressed', view.autoScale);
+  $('autoScale').title = view.autoScale
+    ? 'Hold vertical scale at ' + view.relief + '× at every zoom'
+    : 'Adjust vertical scale automatically as you zoom';
+  $('relief').setAttribute(
+    'aria-valuetext',
+    view.relief + '×' + (view.autoScale ? ' maximum, currently ' + $('factor').textContent : ' fixed'),
+  );
   // A nearby ridge can limit the camera. Reflect the angle actually in use.
   actualTilt = status.tilt;
   $('tilt').value = Math.round(actualTilt);
@@ -202,8 +218,13 @@ function bindings() {
     b.onclick = () => setSea(-1000 * Number(b.dataset.k));
   });
   $('relief').oninput = (e) => {
+    view.autoScale = false;
     view.relief = Number(e.target.value);
     markSlider(e.target);
+    invalidate();
+  };
+  $('autoScale').onclick = () => {
+    view.autoScale = !view.autoScale;
     invalidate();
   };
   for (const key of ['floor', 'wireframe']) {
