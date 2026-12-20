@@ -1,8 +1,9 @@
-// Decode elevation off the render thread. All mosaics use UV north to south.
+// Decode elevation and imagery off the render thread. Mosaics run north to south.
 // R and G are the high and low bytes of elevation in metres, biased by 32768.
 importScripts('vendor/geotiff.js');
 
 const tiles = new Map();
+const photos = new Map();
 const rasters = new Map();
 const wrap = (n, size) => ((n % size) + size) % size;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -25,14 +26,27 @@ async function cached(cache, key, max, load) {
   }
 }
 
-async function image(url) {
-  return cached(tiles, url, 128, async () => {
+async function image(url, photo = false) {
+  return cached(photo ? photos : tiles, url, photo ? 80 : 128, async () => {
     const response = await fetch(url, { signal: AbortSignal.timeout(14000) });
+    if (photo && response.status === 404) return null;
     if (!response.ok) throw Error('Tile ' + response.status);
     const sources = response.headers.get('x-amz-meta-x-imagery-sources') || '';
     const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
     return { bitmap, sources };
   });
+}
+
+// Both imagery providers address Web Mercator tiles by row, then column.
+function imageryURL(name, z, x, y) {
+  const path = [z, y, x].join('/');
+  if (name === 'usgs')
+    return (
+      'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/' +
+      path +
+      '?blankTile=false'
+    );
+  return 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/' + path + '.jpg';
 }
 
 function tiff(col, row) {
@@ -80,7 +94,8 @@ async function readNOAA(x, y) {
 
 const newest = {};
 async function mosaic(request) {
-  const { level, seq, x, y, count, cols, rows } = request;
+  const { name, level, seq, x, y, count, cols, rows } = request;
+  const photo = name === 'eox' || name === 'usgs';
   const size = level > 2 ? 256 : 450;
   const surface = new OffscreenCanvas(size * count, size * count);
   const ctx = surface.getContext('2d', { willReadFrequently: true });
@@ -89,17 +104,24 @@ async function mosaic(request) {
   const center = (count - 1) / 2;
   const distance = ([i, j]) => (i - center) ** 2 + (j - center) ** 2;
   queue.sort((a, b) => distance(a) - distance(b));
-  // The inner 3x3 Mapzen tiles (or single NOAA window) can be displayed
-  // before the outer ring finishes. Only publish complete rectangles.
+  // Display the inner 3x3 tiles (or single NOAA window) before the outer ring.
   let innerLeft = (count - 2) ** 2;
+  let missing = false;
   let haveLand = false,
     haveCoast = false;
   let survey = '';
   function publish(inset) {
-    if (newest[level] !== seq) return;
+    if (newest[name] !== seq) return;
     const span = count - 2 * inset;
     const width = span * size;
     const { data } = ctx.getImageData(inset * size, inset * size, width, width);
+    // USGS can return fully transparent PNGs with HTTP 200 outside its coverage.
+    let empty = false;
+    if (photo) {
+      let alpha = 3;
+      while (alpha < data.length && !data[alpha]) alpha += 4;
+      empty = alpha >= data.length;
+    }
     self.postMessage(
       {
         ...request,
@@ -107,6 +129,8 @@ async function mosaic(request) {
         y: y + inset,
         count: span,
         partial: inset > 0,
+        missing,
+        empty,
         haveLand,
         haveCoast,
         survey,
@@ -117,11 +141,16 @@ async function mosaic(request) {
     );
   }
   async function load() {
-    while (queue.length && newest[level] === seq) {
+    while (queue.length && newest[name] === seq) {
       const [i, j] = queue.shift();
       const tx = wrap(x + i, cols),
         ty = clamp(y + j, 0, rows - 1);
-      if (level === 2) {
+      if (photo) {
+        // An uncovered tile stays transparent so the coarser layer shows through.
+        const tile = await image(imageryURL(name, level, tx, ty), true).catch(() => null);
+        if (tile) ctx.drawImage(tile.bitmap, i * size, j * size);
+        else missing = true;
+      } else if (level === 2) {
         const tile = await cached(tiles, 'tiff/' + tx + '/' + ty, 128, () => readNOAA(tx, ty));
         ctx.putImageData(tile, i * size, j * size);
       } else {
@@ -155,17 +184,19 @@ async function mosaic(request) {
     }
   }
   // A failed border request must not prevent in-flight center tiles from displaying.
-  const results = await Promise.allSettled(Array.from({ length: level > 2 ? 6 : 4 }, load));
+  const concurrency = photo ? 3 : level > 2 ? 6 : 4;
+  const results = await Promise.allSettled(Array.from({ length: concurrency }, load));
   const failure = results.find((result) => result.status === 'rejected');
   if (failure) throw failure.reason;
   publish(0);
 }
 
 self.onmessage = ({ data }) => {
-  newest[data.level] = data.seq;
+  // Separate channels may request the same zoom concurrently.
+  newest[data.name] = data.seq;
   if (data.cancel) return;
   mosaic(data).catch((e) => {
-    if (newest[data.level] !== data.seq) return;
+    if (newest[data.name] !== data.seq) return;
     self.postMessage({ ...data, error: String(e) });
   });
 };

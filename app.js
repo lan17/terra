@@ -1,5 +1,5 @@
-import { Terrain } from './terrain.js?v=3';
-import { Globe, R, RAD } from './globe.js?v=2';
+import { Terrain } from './terrain.js?v=4';
+import { Globe, R, RAD } from './globe.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -63,6 +63,17 @@ const markSlider = (el) =>
 function invalidate() {
   if (!frame && ready) frame = requestAnimationFrame(render);
 }
+function showImagerySource() {
+  $('imagery').hidden = $('credits').hidden = !terrain.satellite;
+  if (!terrain.satellite) return;
+  const [eox, usgs] = terrain.imagery;
+  const loading = terrain.loadingOverview || eox.pending || usgs.pending;
+  const source = terrain.imageryAt(view.lon, view.lat);
+  const failed = terrain.overviewError || eox.error || usgs.error || (usgs.box.z && source !== 'USGS');
+  const state = loading ? ' · Loading' : failed ? ' · Fallback' : '';
+  $('imagery').textContent = source + state;
+  if (loading || failed) $('light').className = 'busy';
+}
 function render() {
   frame = 0;
   const status = globe.draw(view);
@@ -78,6 +89,7 @@ function render() {
   const progress = filling ? 'Loading more…' : loading ? 'Loading…' : failed ? 'Fallback' : '';
   $('data').textContent = point.source + ' · ' + grid + ' grid' + (progress ? ' · ' + progress : '');
   $('light').className = loading || failed ? 'busy' : '';
+  showImagerySource();
   $('factor').textContent = scale.toFixed(1).replace(/\.0$/, '') + '×';
   $('angle').textContent = Math.round(status.tilt) + '°';
   $('needle').style.transform = 'rotate(' + view.yaw + 'deg)';
@@ -87,6 +99,14 @@ function render() {
   const length = step * (width / step >= 5 ? 5 : width / step >= 2 ? 2 : 1);
   $('scaleBar').style.width = Math.round(length / kmPerPixel) + 'px';
   $('scaleBar').textContent = length >= 1 ? fmt(length) + ' km' : fmt(length * 1000) + ' m';
+}
+function refine() {
+  terrain.refine(view.lon, view.lat, globe.overview / view.zoom);
+}
+function updateStreams() {
+  terrain.satellite = $('satellite').checked;
+  terrain.online = $('online').checked;
+  refine();
 }
 function changed(delay = 75) {
   view.lat = clamp(view.lat, -89.999, 89.999);
@@ -99,7 +119,7 @@ function changed(delay = 75) {
   $('probe').hidden = true;
   invalidate();
   clearTimeout(refinement);
-  refinement = setTimeout(() => terrain.refine(view.lon, view.lat, globe.overview / view.zoom), delay);
+  refinement = setTimeout(refine, delay);
 }
 
 function setSea(value) {
@@ -174,10 +194,8 @@ function bindings() {
       invalidate();
     };
   }
-  $('online').onchange = (e) => {
-    terrain.online = e.target.checked;
-    terrain.refine(view.lon, view.lat, globe.overview / view.zoom);
-  };
+  $('credits').innerHTML = $('eoxCredit').innerHTML;
+  $('satellite').onchange = $('online').onchange = updateStreams;
   $('tilt').oninput = (e) => {
     view.tilt = Number(e.target.value);
     changed();
@@ -330,14 +348,13 @@ function gestures() {
   );
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key.toLowerCase() === 'w' && !e.target.matches('input[type=number]')) {
-      if (!e.repeat) $('wireframe').click();
+    const key = e.key.toLowerCase();
+    if ((key === 'w' || key === 's') && !e.target.matches('input[type=number]')) {
+      if (!e.repeat) $(key === 'w' ? 'wireframe' : 'satellite').click();
       return;
     }
     if (e.target.matches('input')) return;
-    const move = { ArrowRight: [-50, 0], ArrowLeft: [50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] }[
-      e.key
-    ];
+    const move = { ArrowRight: [-50, 0], ArrowLeft: [50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] }[e.key];
     if (move) {
       pan(...move);
       changed();
@@ -356,12 +373,16 @@ async function start() {
   gestures();
   ready = true;
   $('loading').hidden = true;
+  updateStreams();
   setSea(view.level);
   markSlider($('tilt'));
   markSlider($('relief'));
   new ResizeObserver(() => {
+    const previous = globe.overview;
     globe.resize();
-    invalidate();
+    // Rotation changes the camera range and can cross a tile zoom boundary.
+    if (globe.overview !== previous) changed();
+    else invalidate();
   }).observe($('stage'));
 }
 start().catch((error) => {

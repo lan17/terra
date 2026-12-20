@@ -39,6 +39,9 @@ const common = `
     vec2 rim=min(uv,1.-uv);
     return smoothstep(.003,.065,min(rim.x,rim.y));
   }
+  vec2 webMercator(vec2 uv){
+    return vec2(uv.x,.5-log(tan(pi*(.5-uv.y*.5)))/(2.*pi));
+  }
   void refine(inout vec3 value,sampler2D tex,vec2 uv,vec4 box,bool merc,bool masked){
     vec2 p=patchUV(uv,box);
     float weight=edgeBlend(p);
@@ -59,8 +62,7 @@ const common = `
     if(!lake(a.y)){
       if(fineBox.z>0.) refine(a,fineMap,uv,fineBox,false,false);
       if(detailBox.z>0. && abs(uv.y-.5)<.47222){
-        vec2 m=vec2(uv.x,.5-log(tan(pi*(.5-uv.y*.5)))/(2.*pi));
-        refine(a,detailMap,m,detailBox,true,false);
+        refine(a,detailMap,webMercator(uv),detailBox,true,false);
       }
     }
     return a;
@@ -111,6 +113,27 @@ const fragmentShader =
   `
   varying vec3 vDir,vNormal,vView;
   uniform float pixelKm;
+  uniform sampler2D overviewMap,eoxMap,usgsMap;
+  uniform vec4 eoxBox,usgsBox;
+  uniform bool showOverview;
+  vec4 overlay(vec4 base,sampler2D tex,vec4 box,vec2 uv){
+    if(box.z<=0.)return base;
+    vec2 pos=patchUV(uv,box);
+    float weight=edgeBlend(pos);
+    if(weight<=0.)return base;
+    // Premultiplied alpha preserves the underlying image across coverage gaps.
+    vec4 photo=texture2D(tex,pos)*weight;
+    return photo+base*(1.-photo.a);
+  }
+  vec4 imagery(vec2 uv){
+    vec4 photo=showOverview?texture2D(overviewMap,uv):vec4(0.);
+    if((eoxBox.z>0.||usgsBox.z>0.) && abs(uv.y-.5)<.47222){
+      vec2 m=webMercator(uv);
+      photo=overlay(photo,eoxMap,eoxBox,m);
+      photo=overlay(photo,usgsMap,usgsBox,m);
+    }
+    return photo;
+  }
   vec3 dryLand(float h,float lat){
     vec3 grass=mix(vec3(.160,.405,.315),vec3(.47,.625,.362),smoothstep(-80.,850.,h));
     vec3 ochre=mix(grass,vec3(.70,.615,.415),smoothstep(730.,2200.,h));
@@ -155,7 +178,12 @@ const fragmentShader =
       if(!showFloor)shade=mix(1.,shade,.65);
     }else if(a.y>.68){
       rgb=shore(-h);
-    }else rgb=dryLand(max(0.,h),dir.z);
+    }else{
+      vec4 photo=imagery(uv);
+      rgb=photo.rgb+dryLand(max(0.,h),dir.z)*(1.-photo.a);
+      // Photos already carry shadows. Retain enough relief to read the terrain.
+      shade=mix(shade,1.,.62*photo.a);
+    }
     // Soft directional light, and a thin atmospheric rim at the horizon.
     float daylight=dot(n,normalize(vec3(-.48,.56,.87)));
     float farView=smoothstep(180.,11000.,distanceKm);

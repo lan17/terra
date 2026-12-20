@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#080f17" />
     <title>Terra · 3D relief atlas</title>
     <link rel="icon" href="mark.svg" />
-    <link rel="stylesheet" href="atlas.css" />
+    <link rel="stylesheet" href="atlas.css?v=4" />
   </head>
   <body>
     <div id="sky"></div>
@@ -24,6 +24,9 @@
         <img src="mark.svg" alt="" width="43" height="43" />Terra<span>Relief atlas</span>
       </div>
       <div class="actions">
+        <label class="switch satellite" title="Show satellite and aerial imagery (S)"
+          >Satellite<input type="checkbox" id="satellite" role="switch" aria-keyshortcuts="S" checked
+        /></label>
         <button id="places" aria-haspopup="dialog">
           <i data-icon="pin"></i><span>Explore</span><i data-icon="down"></i>
         </button>
@@ -60,15 +63,7 @@
           </button>
         </div>
       </div>
-      <input
-        type="range"
-        id="sea"
-        min="-11000"
-        max="9000"
-        value="-4000"
-        step="1"
-        aria-label="Sea level"
-      />
+      <input type="range" id="sea" min="-11000" max="9000" value="-4000" step="1" aria-label="Sea level" />
       <div class="scale"><span>−11 km</span><span class="zero">0</span><span>+9 km</span></div>
       <div class="steps" aria-label="Sea level presets">
         <button data-k="1">−1</button><button data-k="2">−2</button><button data-k="3">−3</button
@@ -129,9 +124,13 @@
       ><span>Shift + drag to tilt</span>
     </div>
     <footer>
-      <button id="source"><span id="light"></span><span id="data">Local terrain</span></button>
+      <button id="source" aria-haspopup="dialog">
+        <span id="light"></span>
+        <span><span id="data">Local terrain</span><span id="imagery" hidden></span></span>
+      </button>
       <span class="location" id="coords"></span>
       <span id="scaleBar"></span>
+      <div id="credits" hidden></div>
     </footer>
     <dialog id="explore">
       <div class="split">
@@ -176,11 +175,38 @@
       </p>
       <h3>Read the terrain</h3>
       <p>
-        Green and white show present land and ice. Gold shows newly exposed seabed. Blue shows water,
-        shaded by depth. Hover for an elevation reading or tap a point. Enable seafloor relief to see the
-        submerged terrain in 3D. Vertical exaggeration eases toward true scale as you get close to the
-        ground. Switch on Wireframe or press W to see the terrain as a simplified triangular mesh.
-        On phones, tap the chevron next to Today to reveal the switches.
+        Satellite (S) shows photos on present-day land. Switch it off for elevation colors. Gold shows newly
+        exposed seabed. Blue shows water, shaded by depth. Hover for an elevation reading or tap a point.
+        Enable seafloor relief to see the submerged terrain in 3D. Vertical exaggeration eases toward true
+        scale as you get close to the ground. Switch on Wireframe or press W to see the terrain as a
+        simplified triangular mesh. On phones, tap the chevron next to Today to reveal the switches.
+      </p>
+      <h3>Satellite and aerial imagery</h3>
+      <p>
+        Sentinel-2 imagery reaches about 10 m per pixel. Close views in the US add aerial photographs where
+        available. The grid reading describes elevation data. Imagery loads independently, so the two kinds
+        of detail can differ. Turn off both Satellite and Stream fine terrain to keep all requests local.
+      </p>
+      <p>
+        <span id="eoxCredit"
+          >EOxCloudless
+          <a href="https://cloudless.eox.at" target="_blank" rel="noopener">https://cloudless.eox.at</a> by
+          <a href="https://eox.at" target="_blank" rel="noopener">EOX IT Services GmbH</a>
+          (Contains modified Copernicus Sentinel data 2025) ·
+          <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener"
+            >CC BY-NC-SA 4.0</a
+          ></span
+        >. Terra masks water and shades the imagery using elevation. The adapted imagery is available under
+        the same license for noncommercial use.
+      </p>
+      <p>
+        Aerial imagery courtesy of the U.S. Geological Survey.
+        <a
+          href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer"
+          target="_blank"
+          rel="noopener"
+          >USDA and USGS, The National Map</a
+        >.
       </p>
       <h3>What the model assumes</h3>
       <p>
@@ -221,6 +247,6 @@
         <a href="vendor/GEOTIFF-LICENSE.txt" target="_blank">GeoTIFF.js</a>
       </p>
     </dialog>
-    <script type="module" src="app.js?v=3"></script>
+    <script type="module" src="app.js?v=4"></script>
   </body>
 </html>
